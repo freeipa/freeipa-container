@@ -49,13 +49,13 @@ curl -sSk --fail-with-body -H "Referer: https://$IPA_SERVER_HOSTNAME/ipa/ui/" -H
 echo Secret123 | kubectl exec -i pod/freeipa-server -- kinit admin
 kubectl exec -i pod/freeipa-server -- ipa user-add --first Bob --last Nowak bob$$
 
-kubectl exec -i pod/freeipa-server -- ipa host-del client1.dom1.default.svc.cluster.local || :
-kubectl exec -i pod/freeipa-server -- ipa host-add --password=Secret124 --force client1.dom1.default.svc.cluster.local
+kubectl exec -i pod/freeipa-server -- ipa host-del client1.example.test || :
+kubectl exec -i pod/freeipa-server -- ipa host-add --password=Secret124 --force client1.example.test
 
 if ! podman images localhost/ipa-client | grep '^localhost/ipa-client' ; then
         podman build -t localhost/ipa-client -f Dockerfile.test-client .
 fi
-podman run -d -t --name ipa-client -h client1.dom1.default.svc.cluster.local localhost/ipa-client
+podman run -d -t --name ipa-client -h client1.example.test localhost/ipa-client
 if ! ( for i in $( seq 10 ) ; do podman exec ipa-client systemctl is-system-running | grep -F running && exit ; set +x ; sleep 1 ; done ; false ) ; then
 	podman logs ipa-client
 	exit 1
@@ -65,7 +65,7 @@ podman exec ipa-client id bob$$
 
 podman rm -f ipa-client
 
-kubectl exec -i pod/freeipa-server -- ipa host-del client1.dom1.default.svc.cluster.local
+kubectl exec -i pod/freeipa-server -- ipa host-del client1.example.test
 
 kill $MASTER_LOGS_PID 2> /dev/null || :
 trap - EXIT
@@ -101,14 +101,14 @@ curl -sSLk --fail-with-body https://$IPA_REPLICA_HOSTNAME/ | grep -E 'IPA: Ident
 curl -sSk --fail-with-body -H "Referer: https://$IPA_REPLICA_HOSTNAME/ipa/ui/" -H 'Accept-Language: fr' -d '{"method":"i18n_messages","params":[[],{}]}' https://$IPA_REPLICA_HOSTNAME/ipa/i18n_messages | grep utilisateur > /dev/null
 echo Secret123 | kubectl exec -i pod/freeipa-replica -- kinit admin
 
-kubectl exec -i pod/freeipa-server -- ipa host-add --password=Secret124 --force client1.dom1.default.svc.cluster.local
+kubectl exec -i pod/freeipa-server -- ipa host-add --password=Secret124 --force client1.example.test
 
-podman run -d -t --name ipa-client -h client1.dom1.default.svc.cluster.local localhost/ipa-client
+podman run -d -t --name ipa-client -h client1.example.test localhost/ipa-client
 if ! ( for i in $( seq 10 ) ; do podman exec ipa-client systemctl is-system-running | grep -F running && exit ; set +x ; sleep 1 ; done ; false ) ; then
 	podman logs ipa-client
 	exit 1
 fi
-podman exec ipa-client ipa-client-install -U --domain=dom1.default.svc.cluster.local --server=freeipa-replica.dom1.default.svc.cluster.local --password=Secret124 --no-ntp
+podman exec ipa-client ipa-client-install -U --domain=example.test --server=replica.example.test --password=Secret124 --no-ntp
 podman exec ipa-client id bob$$
 
 podman rm -f ipa-client

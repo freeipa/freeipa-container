@@ -88,7 +88,7 @@ spec:
       protocol: TCP
     - containerPort: 88
       protocol: UDP
-    args: ["ipa-replica-install", "-U", "-r", "CLUSTER.LOCAL", "-P", "admin@CLUSTER.LOCAL", "--ip-address=10.43.202.202", "--no-ntp", "--skip-mem-check"]
+    args: ["ipa-replica-install", "-U", "-r", "EXAMPLE.TEST", "-P", "admin@EXAMPLE.TEST", "--ip-address=10.43.202.202", "--no-ntp", "--skip-mem-check"]
     env:
     - name: PASSWORD
       valueFrom:
@@ -112,9 +112,9 @@ spec:
   hostAliases:
   - ip: "10.43.202.202"
     hostnames:
-    - "freeipa-replica.dom1.default.svc.cluster.local"
+    - replica.example.test
+  hostnameOverride: replica.example.test
   subdomain: dom1
-  setHostnameAsFQDN: true
   volumes:
   - name: freeipa-server-data
     persistentVolumeClaim:
