@@ -1,0 +1,4 @@
+with(select(.kind == "Pod") | .spec;
+	.containers[].volumeMounts += [{ "name": "dev-shm", "mountPath": "/dev/shm" }]
+	| .volumes += [{ "name": "dev-shm", "emptyDir": { "medium": "Memory" } }]
+)

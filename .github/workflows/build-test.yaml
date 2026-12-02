@@ -377,17 +377,10 @@ jobs:
         if: matrix.kubernetes == 'rke2'
       - uses: ./.github/actions/install-k0s
         if: matrix.kubernetes == 'k0s'
-      - run: patch tests/freeipa-k8s.yaml < tests/freeipa-k8s.yaml.docker.patch
-        if: matrix.runtime == 'docker'
-        background: true
-      - run: patch tests/freeipa-replica-k8s.yaml < tests/freeipa-k8s.yaml.docker.patch
-        if: matrix.runtime == 'docker'
-        background: true
-      - run: patch tests/freeipa-k8s.yaml < tests/freeipa-k8s.yaml.containerd.patch
-        if: matrix.runtime == 'containerd'
-        background: true
-      - run: patch tests/freeipa-replica-k8s.yaml < tests/freeipa-k8s.yaml.containerd.patch
-        if: matrix.runtime == 'containerd'
+      - run: echo "YQ_PATCH_SCRIPT=tests/freeipa-k8s.yaml.$RUNTIME.yq" | tee -a $GITHUB_ENV
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        if: matrix.runtime == 'docker' || matrix.runtime == 'containerd'
         background: true
       - run: date '+MONTH=%Y-%m' | tee -a $GITHUB_ENV
       - uses: actions/cache@v6
@@ -414,7 +407,7 @@ jobs:
         if: matrix.runtime == 'containerd' && matrix.kubernetes == 'k3s'
       - wait-all:
       - name: Run master and replica in K8s
-        run: tests/run-in-k8s.sh "localhost/freeipa-server:$OS"
+        run: tests/run-in-k8s.sh "localhost/freeipa-server:$OS" "${YQ_PATCH_SCRIPT:-}"
 
   push-after-success:
     name: Push images to registries

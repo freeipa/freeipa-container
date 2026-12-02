@@ -3,7 +3,13 @@
 set -euo pipefail
 set -x
 
-kubectl create -f <( sed "s#image:.*#image: $1#" tests/freeipa-k8s.yaml )
+finalize_yaml () {
+	IMAGE="$2" yq '(select(.kind == "Pod") | .spec.containers[].image) = strenv(IMAGE)' "$1" \
+		| if [ -n "$3" ] ; then yq --from-file "$3" ; else cat ; fi \
+		| tee >( diff -u <( yq . "$1" ) - >&2 )
+}
+
+kubectl create -f <( finalize_yaml tests/freeipa-k8s.yaml "$1" "${2:-}" )
 ( for i in $( seq 60 ) ; do ! kubectl get pod/freeipa-server | tee /dev/stderr | grep -E '\bPending\b|\bContainerCreating\b' > /dev/null && exit ; set +x ; echo --- ; sleep 5 ; done ; false )
 if ! kubectl get pod/freeipa-server | grep '\bRunning\b' > /dev/null ; then
 	kubectl describe pod/freeipa-server
@@ -64,7 +70,7 @@ kubectl exec -i pod/freeipa-server -- ipa host-del client1.dom1.default.svc.clus
 kill $MASTER_LOGS_PID 2> /dev/null || :
 trap - EXIT
 
-kubectl create -f <( sed "s#image:.*#image: $1#" tests/freeipa-replica-k8s.yaml )
+kubectl create -f <( finalize_yaml tests/freeipa-replica-k8s.yaml "$1" "${2:-}" )
 ( for i in $( seq 60 ) ; do ! kubectl get pod/freeipa-replica | tee /dev/stderr | grep -E '\bPending\b|\bContainerCreating\b' > /dev/null && exit ; set +x ; echo --- ; sleep 5 ; done ; false )
 if ! kubectl get pod/freeipa-replica | grep '\bRunning\b' > /dev/null ; then
 	kubectl describe pod/freeipa-replica
