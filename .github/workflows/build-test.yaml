@@ -235,6 +235,7 @@ jobs:
           - x86_64
           - arm64
     timeout-minutes: 10
+    if: github.event_name != 'schedule' || github.repository == 'freeipa/freeipa-container'
     steps:
       - uses: actions/checkout@v6
       - run: date '+MONTH=%Y-%m' | tee -a $GITHUB_ENV
