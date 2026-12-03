@@ -98,6 +98,4 @@ push:
       arch: arm64
     - os: fedora-44
       arch: arm64
-    - os: fedora-43
-      arch: arm64
 

@@ -14,7 +14,6 @@ on:
           - fedora-rawhide
           - fedora-45
           - fedora-44
-          - fedora-43
           - almalinux-10
           - almalinux-9
           - almalinux-8
@@ -65,8 +64,6 @@ jobs:
           - os: fedora-45
             arch: arm64
           - os: fedora-44
-            arch: arm64
-          - os: fedora-43
             arch: arm64
           - os: centos-10-stream
             arch: x86_64
