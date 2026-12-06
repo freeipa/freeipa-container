@@ -97,7 +97,7 @@ end,
 "    <tr>",
 	(
 	if $ARGS.named["job"] == "run" then [ "Host Ubuntu", "Runtime", "Readonly", "External CA", "Volume" ]
-	elif $ARGS.named["job"] == "test-upgrade" then [ "Host Ubuntu", "Runtime", "Volume", "Upgrade from" ]
+	elif $ARGS.named["job"] == "test-upgrade" then [ "Host Ubuntu", "Runtime", "Readonly", "Volume", "Upgrade from" ]
 	elif $ARGS.named["job"] == "k8s" then [ "Host Ubuntu", "Kubernetes", "Runtime" ]
 	else empty end
 	| th(3; 1)
@@ -119,7 +119,7 @@ end,
 	if $ARGS.named["job"] == "run"
 	then .[ $row["runs-on"] ][ $row.runtime ][ $row.readonly ][ $row.ca ][ $row.volume ][ $row.os ][ $row.arch ] = $row.status
 	elif $ARGS.named["job"] == "test-upgrade"
-	then .[ $row["runs-on"] ][ $row.runtime ][ $row.volume ][ $row[ "data-from" ] ][ $row.os ][ $row.arch ] = $row.status
+	then .[ $row["runs-on"] ][ $row.runtime ][ $row.readonly ][ $row.volume ][ $row[ "data-from" ] ][ $row.os ][ $row.arch ] = $row.status
 	elif $ARGS.named["job"] == "k8s"
 	then .[ $row["runs-on"] ][ $row.kubernetes ][ $row.runtime ][ $row.os ][ $row.arch ] = $row.status
 	end

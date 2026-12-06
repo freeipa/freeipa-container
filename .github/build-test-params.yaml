@@ -29,6 +29,9 @@ test-upgrade:
     sudo podman: 1
     docker rootless: 2
     docker: 1
+  readonly:
+    --read-only: 3
+    "": 1
   volume:
     volume-image: 1
     volume: 1
