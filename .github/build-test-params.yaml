@@ -15,8 +15,8 @@ run:
     "": 3
     --external-ca: 1
   volume:
-    freeipa-data: 1
-    "": 1
+    dir: 1
+    volume: 1
   count: 11
   exclude:
 
@@ -33,9 +33,9 @@ test-upgrade:
     --read-only: 3
     "": 1
   volume:
-    volume-image: 1
+    dir: 1
     volume: 1
-    "": 1
+    volume-image: 1
   upgrade-to-from:
     fedora-rawhide:
       - fedora-45-4.13.4

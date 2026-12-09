@@ -262,6 +262,7 @@ jobs:
       runtime: ${{ matrix.runtime == 'docker rootless' && 'docker' || matrix.runtime }}
       OS: ${{ matrix.os }}
       ARCH: ${{ matrix.arch }}
+      VOLUME: ${{ matrix.volume == 'dir' && '/tmp/freeipa-data' || format('freeipa-data-{0}', matrix.volume) }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
@@ -282,9 +283,7 @@ jobs:
       - uses: ./.github/actions/install-docker-rootless
         if: matrix.runtime == 'docker rootless'
       - run: $runtime volume create "$VOLUME"
-        env:
-          VOLUME: ${{ matrix.volume }}
-        if: matrix.volume == 'freeipa-data'
+        if: matrix.volume == 'volume'
         background: true
       - wait: download-ipa-client
       - run: gunzip < ipa-client.tar.gz | $runtime load
@@ -299,7 +298,6 @@ jobs:
         env:
           readonly: ${{ matrix.readonly }}
           ca: ${{ matrix.ca }}
-          VOLUME: ${{ matrix.volume }}
           seccomp: ${{ matrix.seccomp }}
           replica: ${{ matrix.replica }}
       - name: Show package difference
@@ -321,6 +319,7 @@ jobs:
     timeout-minutes: 20
     env:
       runtime: ${{ matrix.runtime == 'docker rootless' && 'docker' || matrix.runtime }}
+      VOLUME: ${{ matrix.volume == 'dir' && '/tmp/freeipa-data' || format('freeipa-data-{0}', matrix.volume) }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
@@ -346,7 +345,6 @@ jobs:
             && $runtime volume create --driver image --opt "image=quay.io/freeipa/freeipa-server:data-$DATA_FROM" "$VOLUME"
         env:
           DATA_FROM: ${{ matrix.data-from }}
-          VOLUME: ${{ matrix.volume }}
         if: matrix.volume == 'volume-image'
         background: true
       - name: Populate volume directory with data
@@ -358,13 +356,11 @@ jobs:
             && rm -rf /tmp/freeipa-data/image
         env:
           DATA_FROM: ${{ matrix.data-from }}
-        if: matrix.volume == '' || matrix.volume == 'volume'
+        if: matrix.volume == 'dir' || matrix.volume == 'volume'
       - name: Populate volume with data
         run: |
           $runtime volume create "$VOLUME" \
             && $runtime run --rm -v /tmp/freeipa-data:/data-in:z -v "$VOLUME:/data:z" --workdir /data docker.io/library/busybox cp -a /data-in/. .
-        env:
-          VOLUME: ${{ matrix.volume }}
         if: matrix.volume == 'volume'
         background: true
       - wait: download-ipa-client
@@ -382,7 +378,6 @@ jobs:
         run: docker="$runtime" tests/run-master-and-replica.sh "localhost/freeipa-server:$OS"
         env:
           readonly: ${{ matrix.readonly }}
-          VOLUME: ${{ matrix.volume != '' && matrix.volume || '/tmp/freeipa-data' }}
           OS: ${{ matrix.os }}
 
   test-k8s:

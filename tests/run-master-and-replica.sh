@@ -264,12 +264,15 @@ SETUP_CA=--setup-ca
 if [ $(( $RANDOM % 2 )) == 0 ] ; then
 	SETUP_CA=
 fi
-if test "$VOLUME" == "${VOLUME#/}" ; then
-	VOLUME=$VOLUME-$$-replica
-	$docker volume create $VOLUME
-else
+if test "$VOLUME" == "/tmp/freeipa-test-$$/data" ; then
 	VOLUME=/tmp/freeipa-test-$$/data-replica
+else
+	VOLUME=$VOLUME-$$-replica
+fi
+if test "$VOLUME" != "${VOLUME#/}" ; then
 	mkdir -p $VOLUME
+else
+	$docker volume create $VOLUME
 fi
 setup_sudo
 run_ipa_container $IMAGE freeipa-replica "$VOLUME" no-exit ipa-replica-install -U --principal admin $SETUP_CA $skip_opts --no-ntp
