@@ -11,27 +11,10 @@ run:
   readonly:
     --read-only: 3
     "": 1
-  ca:
+  install:
     "": 3
     --external-ca: 1
-  volume:
-    dir: 1
-    volume: 1
-  count: 11
-  exclude:
-
-test-upgrade:
-  runs-on:
-    ubuntu-24.04: 1
-    ubuntu-26.04: 1
-  runtime:
-    podman: 2
-    sudo podman: 1
-    docker rootless: 2
-    docker: 1
-  readonly:
-    --read-only: 3
-    "": 1
+    upgrade: 1
   volume:
     dir: 1
     volume: 1
@@ -61,12 +44,18 @@ test-upgrade:
       - centos-8-4.8.7
     rocky-8:
       - centos-8-4.8.7
-  count: 9
+  count:
+    fresh-install: 11
+    upgrade: 9
   exclude:
     - volume: volume-image
       runtime: docker
     - volume: volume-image
       runtime: docker rootless
+    - volume: volume-image
+      install: ""
+    - volume: volume-image
+      install: --external-ca
 
 k8s:
   runs-on:

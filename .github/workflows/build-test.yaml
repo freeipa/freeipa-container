@@ -204,11 +204,11 @@ jobs:
           echo "seed=$SEED"
           BUILD_DIST_JSON="$( jq -c '.["build-dist"]' .github/build-test-data.json )"
           jq -f ci/generate-test-matrix.jq --arg job run --arg seed "$SEED" .github/build-test-data.json \
-              | tee /dev/stderr \
+              | tee .github/matrix-fresh-install-upgrade.json
+          jq 'map(select(.install != "upgrade"))' .github/matrix-fresh-install-upgrade.json \
               | tee >( jq -cj '"matrix-run=", ., "\n"' >> $GITHUB_OUTPUT ) \
               | jq -rf ci/test-matrix-to-html.jq --arg job run --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
-          jq -f ci/generate-test-matrix.jq --arg job test-upgrade --arg seed "$SEED" .github/build-test-data.json \
-              | tee /dev/stderr \
+          jq 'map(select(.install == "upgrade"))' .github/matrix-fresh-install-upgrade.json \
               | tee >( jq -cj '"matrix-test-upgrade=", ., "\n"' >> $GITHUB_OUTPUT ) \
               | jq -rf ci/test-matrix-to-html.jq --arg job test-upgrade --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
           jq -f ci/generate-test-matrix.jq --arg job k8s --arg seed "$SEED" .github/build-test-data.json \
@@ -297,7 +297,7 @@ jobs:
         run: docker="$runtime" tests/run-master-and-replica.sh "localhost/freeipa-server:$OS"
         env:
           readonly: ${{ matrix.readonly }}
-          ca: ${{ matrix.ca }}
+          ca: ${{ matrix.install }}
           seccomp: ${{ matrix.seccomp }}
           replica: ${{ matrix.replica }}
       - name: Show package difference

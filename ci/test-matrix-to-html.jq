@@ -111,12 +111,12 @@ end,
 (
 .[]["runs-on"]? |= if . == null then empty else sub("^ubuntu-"; "") end
 | .[].readonly? |= if . == null then empty else if . == "--read-only" then "yes (ro)" else "rw" end end
-| .[].ca? |= if . == null then empty else if . == "--external-ca" then "external" else "no" end end
-| sort_by(-(.["runs-on"] // 0 | tonumber), .kubernetes, .runtime, .readonly, .ca, .volume, .["data-from"])
+| .[].install? |= if . == null then empty else if . == "--external-ca" then "external" else "no" end end
+| sort_by(-(.["runs-on"] // 0 | tonumber), .kubernetes, .runtime, .readonly, .install, .volume, .["data-from"])
 | [ .[] | .status = if .nopush then "nopush" else if .["fresh-image"] then "fresh-image" else false end end ]
 | reduce .[] as $row ({};
 	if $ARGS.named["job"] == "run"
-	then .[ $row["runs-on"] ][ $row.runtime ][ $row.readonly ][ $row.ca ][ $row.volume ][ $row.os ][ $row.arch ] = $row.status
+	then .[ $row["runs-on"] ][ $row.runtime ][ $row.readonly ][ $row.install ][ $row.volume ][ $row.os ][ $row.arch ] = $row.status
 	elif $ARGS.named["job"] == "test-upgrade"
 	then .[ $row["runs-on"] ][ $row.runtime ][ $row.readonly ][ $row.volume ][ $row[ "data-from" ] ][ $row.os ][ $row.arch ] = $row.status
 	elif $ARGS.named["job"] == "k8s"

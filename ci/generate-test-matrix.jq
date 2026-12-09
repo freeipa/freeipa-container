@@ -25,7 +25,8 @@ then
 else
 .[$ARGS.named.job]
 | if . == null then error("Unknown job") end
-| ($ARGS.named.count // .count | tonumber) as $count
+| ( .count | if type == "object" then . else null end ) as $group_counts
+| ( $ARGS.named.count // ( .count | if type == "object" then add else . end ) | tonumber ) as $count
 | (.exclude // []) as $exclude
 | .["upgrade-to-from"] as $upgrades
 | ( $ARGS.named.seed // 42 | tonumber ) as $seed
@@ -35,14 +36,14 @@ else
 | . as $def
 
 | [
-	[ $dist | map(select($upgrades == null or $upgrades[.os])) | map({ dist: . }) ]
+	[ $dist | map({ dist: . }) ]
 		+ [ keys_unsorted[] as $k | [ { $k: .[$k] | keys_unsorted[] } ] ]
 	| combinations
 	| add
 	| { os: .dist.os, arch: .dist.arch } + .
-	| if $upgrades then .["data-from"] = $upgrades[.os][] end
+	| if .install == "upgrade" then .["data-from"] = ($upgrades[.os] // [])[] end
+	| select([$exclude[] as $e | xcontains($e)] | any | not)
 ]
-| map(select([$exclude[] as $e | xcontains($e)] | any | not))
 
 | [ .[]
 	| .dist as $d
@@ -52,6 +53,7 @@ else
 	| if ( [ $nopush[] as $np | $d | xcontains($np) ] | any ) then .nopush = true end
 	| {
 		r: .,
+		group: ( if .install == "upgrade" then "upgrade" else "fresh-install" end ),
 		m: $multiply,
 		singles: ( if ( $fresh | length ) > 0 and ( .["fresh-image"] | not ) then [] else $singles end ),
 		pairs: [ $singles | range(0; length) as $i | range($i + 1; length) as $j | [.[$i], .[$j]] ],
@@ -61,19 +63,27 @@ else
 
 | if $count > length then debug("There are only \(length) input records, not \($count)") end
 | reduce range([ $count, length ] | min) as $n (.;
-	( .[$n:] | map(unseen) | max ) as $max
-	| [ range($n; length) as $i | .[$i] as $r | select(($r | unseen | [.[0], .[1] * $r.pairs_m ]) >= $max) | range($r.m) | $i ] as $list
+	if length > $n then
+		( .[$n:] | map(unseen) | max ) as $max
+		| [ range($n; length) as $i | .[$i] as $r | select(($r | unseen | [.[0], .[1] * $r.pairs_m ]) >= $max) | range($r.m) | $i ] as $list
 
-	| $list[ $random[$n] % ($list | length) ] as $selected_index
-	| .[$selected_index] as $selected
-	| .[$selected_index] = .[$n]
-	| .[$n] = $selected
-	| del(.[$n].r.dist)
+		| $list[ $random[$n] % ($list | length) ] as $selected_index
+		| .[$selected_index] as $selected
+		| .[$selected_index] = .[$n]
+		| .[$n] = $selected
+		| del(.[$n].r.dist)
 
-	| reduce range($n + 1; length) as $i (.;
-		.[$i].singles -= $selected.singles
-		| .[$i].pairs -= $selected.pairs
-	)
+		# if we already produced $group_counts for the group, drop the group from remaining candidates
+		| .[$n].group_position = first((.[range($n - 1; -1; -1)] | select(.group == $selected.group) | .group_position ), 0 ) + 1
+		| if .[$n].group_position >= ( $group_counts[$selected.group] // infinite ) then
+			.[$n + 1:] |= map(select(.group != $selected.group))
+		end
+
+		| reduce range($n + 1; length) as $i (.;
+			.[$i].singles -= $selected.singles
+			| .[$i].pairs -= $selected.pairs
+		)
+	end
 )
 | .[:$count]
 | map(.r)
