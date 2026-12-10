@@ -202,18 +202,19 @@ jobs:
         run: |
           SEED="$( date +%N )"
           echo "seed=$SEED"
+          BUILD_DIST_JSON="$( jq -c '.["build-dist"]' .github/build-test-data.json )"
           jq -f ci/generate-test-matrix.jq --arg job run --arg seed "$SEED" .github/build-test-data.json \
               | tee /dev/stderr \
               | tee >( jq -cj '"matrix-run=", ., "\n"' >> $GITHUB_OUTPUT ) \
-              | jq -rf ci/test-matrix-to-html.jq --arg job run --argjson build-dist "$( jq -c '.["build-dist"]' .github/build-test-data.json )" >> $GITHUB_STEP_SUMMARY
+              | jq -rf ci/test-matrix-to-html.jq --arg job run --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
           jq -f ci/generate-test-matrix.jq --arg job test-upgrade --arg seed "$SEED" .github/build-test-data.json \
               | tee /dev/stderr \
               | tee >( jq -cj '"matrix-test-upgrade=", ., "\n"' >> $GITHUB_OUTPUT ) \
-              | jq -rf ci/test-matrix-to-html.jq --arg job test-upgrade --argjson build-dist "$( jq -c '.["build-dist"]' .github/build-test-data.json )" >> $GITHUB_STEP_SUMMARY
+              | jq -rf ci/test-matrix-to-html.jq --arg job test-upgrade --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
           jq -f ci/generate-test-matrix.jq --arg job k8s --arg seed "$SEED" .github/build-test-data.json \
               | tee /dev/stderr \
               | tee >( jq -cj '"matrix-k8s=", ., "\n"' >> $GITHUB_OUTPUT ) \
-              | jq -rf ci/test-matrix-to-html.jq --arg job k8s --argjson build-dist "$( jq -c '.["build-dist"]' .github/build-test-data.json )" >> $GITHUB_STEP_SUMMARY
+              | jq -rf ci/test-matrix-to-html.jq --arg job k8s --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
           jq -f ci/generate-test-matrix.jq -c --arg job push .github/build-test-data.json \
               | tee /dev/stderr \
               | jq -cj '"matrix-push=", ., "\n"' >> $GITHUB_OUTPUT
