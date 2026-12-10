@@ -175,7 +175,6 @@ jobs:
     if: github.event_name != 'schedule' || github.repository == 'freeipa/freeipa-container'
     outputs:
       matrix-run: ${{ steps.produce-matrix.outputs.matrix-run }}
-      matrix-test-upgrade: ${{ steps.produce-matrix.outputs.matrix-test-upgrade }}
       matrix-k8s: ${{ steps.produce-matrix.outputs.matrix-k8s }}
       matrix-push: ${{ steps.produce-matrix.outputs.matrix-push }}
       matrix-push-data: ${{ steps.produce-matrix.outputs.matrix-push-data }}
@@ -204,12 +203,11 @@ jobs:
           echo "seed=$SEED"
           BUILD_DIST_JSON="$( jq -c '.["build-dist"]' .github/build-test-data.json )"
           jq -f ci/generate-test-matrix.jq --arg job run --arg seed "$SEED" .github/build-test-data.json \
+              | tee >( jq -cj '"matrix-run=", ., "\n"' >> $GITHUB_OUTPUT ) \
               | tee .github/matrix-fresh-install-upgrade.json
           jq 'map(select(.install != "upgrade"))' .github/matrix-fresh-install-upgrade.json \
-              | tee >( jq -cj '"matrix-run=", ., "\n"' >> $GITHUB_OUTPUT ) \
               | jq -rf ci/test-matrix-to-html.jq --arg job run --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
           jq 'map(select(.install == "upgrade"))' .github/matrix-fresh-install-upgrade.json \
-              | tee >( jq -cj '"matrix-test-upgrade=", ., "\n"' >> $GITHUB_OUTPUT ) \
               | jq -rf ci/test-matrix-to-html.jq --arg job test-upgrade --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
           jq -f ci/generate-test-matrix.jq --arg job k8s --arg seed "$SEED" .github/build-test-data.json \
               | tee /dev/stderr \
@@ -249,7 +247,14 @@ jobs:
         if: steps.cache-ipa-client.outputs.cache-hit != 'true'
 
   master-and-replica:
-    name: Run
+    name: >-
+      ${{ matrix.install == 'upgrade' && 'Upgrade' || 'Run' }}
+      (${{ matrix.os }}, ${{ matrix.arch }},
+      ${{ matrix.data-from && format('{0},', matrix.data-from) || '' }}
+      ${{ matrix.runs-on }}, ${{ matrix.runtime }},
+      ${{ matrix.readonly && format('{0},', matrix.readonly) || '' }}
+      ${{ matrix.install == '--external-ca' && format('{0},', matrix.install) || '' }}
+      ${{ matrix.volume }})
     runs-on: ${{ matrix.runs-on }}${{ (matrix.arch == 'arm64' && '-arm') || (matrix.arch == 'x86_64' && '') }}
     needs: [ build, test-plan, build-ipa-client ]
     if: needs.test-plan.outputs.matrix-run != '[]'
@@ -257,7 +262,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.test-plan.outputs.matrix-run) }}
-    timeout-minutes: 40
+    timeout-minutes: ${{ matrix.install == 'upgrade' && 20 || 40 }}
     env:
       runtime: ${{ matrix.runtime == 'docker rootless' && 'docker' || matrix.runtime }}
       OS: ${{ matrix.os }}
@@ -285,68 +290,6 @@ jobs:
       - run: $runtime volume create "$VOLUME"
         if: matrix.volume == 'volume'
         background: true
-      - wait: download-ipa-client
-      - run: gunzip < ipa-client.tar.gz | $runtime load
-        background: true
-      - wait: download-image
-      - name: Load image
-        run: gunzip < "freeipa-server-$OS-$ARCH.tar.gz" | $runtime load
-        background: true
-      - wait-all:
-      - name: Run master and replica
-        run: docker="$runtime" tests/run-master-and-replica.sh "localhost/freeipa-server:$OS"
-        env:
-          readonly: ${{ matrix.readonly }}
-          ca: ${{ matrix.install }}
-          seccomp: ${{ matrix.seccomp }}
-          replica: ${{ matrix.replica }}
-      - name: Show package difference
-        if: failure()
-        run: diff -U 0 <( $runtime run --rm --entrypoint rpm "quay.io/freeipa/freeipa-server:$OS" -qa | sort ) <( $runtime run --rm --entrypoint rpm "localhost/freeipa-server:$OS" -qa | sort ) || true
-      - name: Run partial tests
-        if: failure()
-        run: docker="$runtime" tests/run-partial-tests.sh "Dockerfile.$OS"
-
-  test-upgrade:
-    name: Upgrade
-    runs-on: ${{ matrix.runs-on }}${{ (matrix.arch == 'arm64' && '-arm') || (matrix.arch == 'x86_64' && '') }}
-    needs: [ build, test-plan, build-ipa-client ]
-    if: needs.test-plan.outputs.matrix-test-upgrade != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.test-plan.outputs.matrix-test-upgrade) }}
-    timeout-minutes: 20
-    env:
-      runtime: ${{ matrix.runtime == 'docker rootless' && 'docker' || matrix.runtime }}
-      VOLUME: ${{ matrix.volume == 'dir' && '/tmp/freeipa-data' || format('freeipa-data-{0}', matrix.volume) }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with:
-          name: freeipa-server-${{ matrix.os }}-${{matrix.arch}}
-        id: download-image
-        background: true
-      - run: date '+MONTH=%Y-%m' | tee -a $GITHUB_ENV
-      - uses: actions/cache@v6
-        with:
-          path: ipa-client.tar.gz
-          key: ipa-client-${{ env.MONTH }}-${{ hashFiles('Dockerfile.test-client') }}-${{ matrix.arch }}
-          fail-on-cache-miss: true
-        id: download-ipa-client
-        background: true
-      - uses: ./.github/actions/docker-cgroups-ubuntu-22
-        if: matrix.runtime == 'docker'
-      - uses: ./.github/actions/install-docker-rootless
-        if: matrix.runtime == 'docker rootless'
-      - name: Populate volume with data using image driver
-        run: |
-          $runtime pull "quay.io/freeipa/freeipa-server:data-$DATA_FROM" \
-            && $runtime volume create --driver image --opt "image=quay.io/freeipa/freeipa-server:data-$DATA_FROM" "$VOLUME"
-        env:
-          DATA_FROM: ${{ matrix.data-from }}
-        if: matrix.volume == 'volume-image'
-        background: true
       - name: Populate volume directory with data
         run: |
           mkdir -p /tmp/freeipa-data/image \
@@ -356,12 +299,19 @@ jobs:
             && rm -rf /tmp/freeipa-data/image
         env:
           DATA_FROM: ${{ matrix.data-from }}
-        if: matrix.volume == 'dir' || matrix.volume == 'volume'
+        if: matrix.install == 'upgrade' && (matrix.volume == 'dir' || matrix.volume == 'volume')
       - name: Populate volume with data
         run: |
-          $runtime volume create "$VOLUME" \
-            && $runtime run --rm -v /tmp/freeipa-data:/data-in:z -v "$VOLUME:/data:z" --workdir /data docker.io/library/busybox cp -a /data-in/. .
-        if: matrix.volume == 'volume'
+          $runtime run --rm -v /tmp/freeipa-data:/data-in:z -v "$VOLUME:/data:z" --workdir /data docker.io/library/busybox cp -a /data-in/. .
+        if: matrix.install == 'upgrade' && matrix.volume == 'volume'
+        background: true
+      - name: Populate volume with data using image driver
+        run: |
+          $runtime pull "quay.io/freeipa/freeipa-server:data-$DATA_FROM" \
+            && $runtime volume create --driver image --opt "image=quay.io/freeipa/freeipa-server:data-$DATA_FROM" "$VOLUME"
+        env:
+          DATA_FROM: ${{ matrix.data-from }}
+        if: matrix.install == 'upgrade' && matrix.volume == 'volume-image'
         background: true
       - wait: download-ipa-client
       - run: gunzip < ipa-client.tar.gz | $runtime load
@@ -369,16 +319,21 @@ jobs:
       - wait: download-image
       - name: Load image
         run: gunzip < "freeipa-server-$OS-$ARCH.tar.gz" | $runtime load
-        env:
-          OS: ${{ matrix.os }}
-          ARCH: ${{ matrix.arch }}
         background: true
       - wait-all:
       - name: Run master and replica
         run: docker="$runtime" tests/run-master-and-replica.sh "localhost/freeipa-server:$OS"
         env:
           readonly: ${{ matrix.readonly }}
-          OS: ${{ matrix.os }}
+          ca: ${{ matrix.install != 'upgrade' && matrix.install || '' }}
+          seccomp: ${{ matrix.seccomp }}
+          replica: ${{ matrix.replica }}
+      - name: Show package difference
+        if: failure()
+        run: diff -U 0 <( $runtime run --rm --entrypoint rpm "quay.io/freeipa/freeipa-server:$OS" -qa | sort ) <( $runtime run --rm --entrypoint rpm "localhost/freeipa-server:$OS" -qa | sort ) || true
+      - name: Run partial tests
+        if: failure() && matrix.install != 'upgrade'
+        run: docker="$runtime" tests/run-partial-tests.sh "Dockerfile.$OS"
 
   test-k8s:
     name: Run in K8s
@@ -464,7 +419,7 @@ jobs:
   push-after-success:
     name: Push images to registries
     runs-on: ubuntu-26.04
-    needs: [ master-and-replica, test-upgrade, test-k8s, test-plan ]
+    needs: [ master-and-replica, test-k8s, test-plan ]
     if: needs.test-plan.outputs.matrix-push != '[]' && github.event_name != 'pull_request' && github.repository == 'freeipa/freeipa-container' && github.ref == 'refs/heads/master'
     strategy:
       fail-fast: false
