@@ -9,7 +9,7 @@ finalize_yaml () {
 		| tee >( diff -u <( yq . "$1" ) - >&2 )
 }
 
-kubectl create -f <( finalize_yaml tests/freeipa-k8s.yaml "$1" "${2:-}" )
+kubectl apply -f <( finalize_yaml tests/freeipa-k8s.yaml "$1" "${2:-}" )
 ( for i in $( seq 60 ) ; do ! kubectl get pod/freeipa-server | tee /dev/stderr | grep -E '\bPending\b|\bContainerCreating\b' > /dev/null && exit ; set +x ; echo --- ; sleep 5 ; done ; false )
 if ! kubectl get pod/freeipa-server | grep '\bRunning\b' > /dev/null ; then
 	kubectl describe pod/freeipa-server
@@ -46,7 +46,7 @@ IPA_SERVER_IP=$( kubectl get -o=jsonpath='{.spec.clusterIP}' service freeipa-ser
 
 curl -sSLk --fail-with-body https://$IPA_SERVER_HOSTNAME/ | grep -E 'IPA: Identity Policy Audit|Identity Management'
 curl -sSk --fail-with-body -H "Referer: https://$IPA_SERVER_HOSTNAME/ipa/ui/" -H 'Accept-Language: fr' -d '{"method":"i18n_messages","params":[[],{}]}' https://$IPA_SERVER_HOSTNAME/ipa/i18n_messages | grep utilisateur > /dev/null
-echo Secret123 | kubectl exec -i pod/freeipa-server -- kinit admin
+kubectl exec pod/freeipa-server -- bash -c 'yes Secret123 | kinit admin'
 kubectl exec -i pod/freeipa-server -- ipa user-add --first Bob --last Nowak bob$$
 
 kubectl exec -i pod/freeipa-server -- ipa host-del client1.example.test || :
@@ -70,7 +70,7 @@ kubectl exec -i pod/freeipa-server -- ipa host-del client1.example.test
 kill $MASTER_LOGS_PID 2> /dev/null || :
 trap - EXIT
 
-kubectl create -f <( finalize_yaml tests/freeipa-replica-k8s.yaml "$1" "${2:-}" )
+kubectl apply -f <( finalize_yaml tests/freeipa-replica-k8s.yaml "$1" "${2:-}" )
 ( for i in $( seq 60 ) ; do ! kubectl get pod/freeipa-replica | tee /dev/stderr | grep -E '\bPending\b|\bContainerCreating\b' > /dev/null && exit ; set +x ; echo --- ; sleep 5 ; done ; false )
 if ! kubectl get pod/freeipa-replica | grep '\bRunning\b' > /dev/null ; then
 	kubectl describe pod/freeipa-replica

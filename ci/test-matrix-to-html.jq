@@ -91,6 +91,8 @@ end,
 		then "Test upgrade from older installation"
 	elif $ARGS.named["job"] == "k8s"
 		then "Test in Kubernetes"
+	elif $ARGS.named["job"] == "k8s-upgrade"
+		then "Test upgrade in Kubernetes"
 	end,
 "<table>",
 "  <thead>",
@@ -99,6 +101,7 @@ end,
 	if $ARGS.named["job"] == "run" then [ "Host Ubuntu", "Runtime", "Readonly", "External CA", "Volume" ]
 	elif $ARGS.named["job"] == "test-upgrade" then [ "Host Ubuntu", "Runtime", "Readonly", "Volume", "Upgrade from" ]
 	elif $ARGS.named["job"] == "k8s" then [ "Host Ubuntu", "Kubernetes", "Runtime" ]
+	elif $ARGS.named["job"] == "k8s-upgrade" then [ "Host Ubuntu", "Kubernetes", "Runtime", "Upgrade from" ]
 	else empty end
 	| th(3; 1)
 	),
@@ -121,6 +124,8 @@ end,
 	then .[ $row["runs-on"] ][ $row.runtime ][ $row.readonly ][ $row.volume ][ $row[ "data-from" ] ][ $row.os ][ $row.arch ] = $row.status
 	elif $ARGS.named["job"] == "k8s"
 	then .[ $row["runs-on"] ][ $row.kubernetes ][ $row.runtime ][ $row.os ][ $row.arch ] = $row.status
+	elif $ARGS.named["job"] == "k8s-upgrade"
+	then .[ $row["runs-on"] ][ $row.kubernetes ][ $row.runtime ][ $row[ "data-from" ] ][ $row.os ][ $row.arch ] = $row.status
 	end
 )
 | walk(if type == "object"

@@ -19,34 +19,9 @@ run:
     dir: 1
     volume: 1
     volume-image: 1
-  upgrade-to-from:
-    fedora-rawhide:
-      - fedora-45-4.13.4
-      - fedora-44-4.13.1
-    fedora-45:
-      - fedora-45-4.13.4
-      - fedora-44-4.13.1
-    fedora-44:
-      - fedora-44-4.13.1
-      - fedora-43-4.12.5
-    almalinux-10:
-      - almalinux-10-4.12.2
-    almalinux-9:
-      - rocky-9-4.12.2
-    rocky-9:
-      - rocky-9-4.12.2
-    centos-10-stream:
-      - almalinux-10-4.12.2
-    centos-9-stream:
-      - centos-9-stream-4.12.2
-      - rocky-9-4.12.2
-    almalinux-8:
-      - centos-8-4.8.7
-    rocky-8:
-      - centos-8-4.8.7
   count:
     fresh-install: 11
-    upgrade: 9
+    upgrade: 6
   exclude:
     - volume: volume-image
       runtime: docker
@@ -70,7 +45,12 @@ k8s:
     cri-o: 1
     docker: 1
     containerd: 1
-  count: 9
+  install:
+    "": 3
+    upgrade: 1
+  count:
+    fresh-install: 8
+    upgrade: 5
   exclude:
     - kubernetes: kubeadm init
       runtime: docker
@@ -82,6 +62,32 @@ k8s:
       runtime: cri-o
     - runs-on: ubuntu-26.04
       runtime: containerd
+
+upgrade-to-from:
+  fedora-rawhide:
+    - fedora-45-4.13.4
+    - fedora-44-4.13.1
+  fedora-45:
+    - fedora-45-4.13.4
+    - fedora-44-4.13.1
+  fedora-44:
+    - fedora-44-4.13.1
+    - fedora-43-4.12.5
+  almalinux-10:
+    - almalinux-10-4.12.2
+  almalinux-9:
+    - rocky-9-4.12.2
+  rocky-9:
+    - rocky-9-4.12.2
+  centos-10-stream:
+    - almalinux-10-4.12.2
+  centos-9-stream:
+    - centos-9-stream-4.12.2
+    - rocky-9-4.12.2
+  almalinux-8:
+    - centos-8-4.8.7
+  rocky-8:
+    - centos-8-4.8.7
 
 push:
   exclude:

@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: freeipa-data-pvc
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: freeipa-server-populate-pv
+spec:
+  restartPolicy: Never
+  hostUsers: false
+  containers:
+  - name: freeipa-server-populate-pv
+    image: docker.io/library/busybox
+    imagePullPolicy: IfNotPresent
+    command:
+    - tar
+    - xvf
+    - "-"
+    - -C
+    - /data
+    stdin: true
+    stdinOnce: true
+    securityContext:
+      readOnlyRootFilesystem: true
+    volumeMounts:
+    - name: freeipa-server-data
+      mountPath: /data
+  volumes:
+  - name: freeipa-server-data
+    persistentVolumeClaim:
+      claimName: freeipa-data-pvc

@@ -210,9 +210,12 @@ jobs:
           jq 'map(select(.install == "upgrade"))' .github/matrix-fresh-install-upgrade.json \
               | jq -rf ci/test-matrix-to-html.jq --arg job test-upgrade --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
           jq -f ci/generate-test-matrix.jq --arg job k8s --arg seed "$SEED" .github/build-test-data.json \
-              | tee /dev/stderr \
               | tee >( jq -cj '"matrix-k8s=", ., "\n"' >> $GITHUB_OUTPUT ) \
+              | tee .github/matrix-k8s.json
+          jq 'map(select(.install != "upgrade"))' .github/matrix-k8s.json \
               | jq -rf ci/test-matrix-to-html.jq --arg job k8s --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
+          jq 'map(select(.install == "upgrade"))' .github/matrix-k8s.json \
+              | jq -rf ci/test-matrix-to-html.jq --arg job k8s-upgrade --argjson build-dist "$BUILD_DIST_JSON" >> $GITHUB_STEP_SUMMARY
           jq -f ci/generate-test-matrix.jq -c --arg job push .github/build-test-data.json \
               | tee /dev/stderr \
               | jq -cj '"matrix-push=", ., "\n"' >> $GITHUB_OUTPUT
@@ -335,8 +338,12 @@ jobs:
         if: failure() && matrix.install != 'upgrade'
         run: docker="$runtime" tests/run-partial-tests.sh "Dockerfile.$OS"
 
-  test-k8s:
-    name: Run in K8s
+  test-in-k8s:
+    name: >-
+      ${{ matrix.install == 'upgrade' && 'Upgrade' || 'Run' }} in ${{ matrix.kubernetes }}/${{ matrix.runtime }}
+      (${{ matrix.os }}, ${{ matrix.arch }},
+      ${{ matrix.data-from && format('{0},', matrix.data-from) || '' }}
+      ${{ matrix.runs-on }})
     runs-on: ${{ matrix.runs-on }}${{ (matrix.arch == 'arm64' && '-arm') || (matrix.arch == 'x86_64' && '') }}
     needs: [ build, test-plan, build-ipa-client ]
     if: needs.test-plan.outputs.matrix-k8s != '[]'
@@ -377,7 +384,8 @@ jobs:
         if: matrix.kubernetes == 'rke2'
       - uses: ./.github/actions/install-k0s
         if: matrix.kubernetes == 'k0s'
-      - run: echo "YQ_PATCH_SCRIPT=tests/freeipa-k8s.yaml.$RUNTIME.yq" | tee -a $GITHUB_ENV
+      - id: determine-yq-patch-script
+        run: echo "YQ_PATCH_SCRIPT=tests/freeipa-k8s.yaml.$RUNTIME.yq" | tee -a $GITHUB_ENV
         env:
           RUNTIME: ${{ matrix.runtime }}
         if: matrix.runtime == 'docker' || matrix.runtime == 'containerd'
@@ -405,6 +413,25 @@ jobs:
       - name: Load image to containerd in K3s
         run: gunzip < "freeipa-server-$OS-$ARCH.tar.gz" | sudo k3s ctr images import -
         if: matrix.runtime == 'containerd' && matrix.kubernetes == 'k3s'
+      - wait: determine-yq-patch-script
+      - name: Populate the volume by quay.io/freeipa/freeipa-server:data-${{ env.DATA_FROM }}
+        run: |
+          set -x
+          podman create --name freeipa-data-from "quay.io/freeipa/freeipa-server:data-$DATA_FROM" /dev/null
+          yq --from-file "${YQ_PATCH_SCRIPT:-/dev/null}" tests/freeipa-k8s-populate-pv.yaml \
+              | kubectl apply -f -
+          if ! kubectl wait --for=condition=Ready --timeout=60s pod/freeipa-server-populate-pv ; then
+              kubectl logs pod/freeipa-server-populate-pv || true
+              kubectl describe pod/freeipa-server-populate-pv
+              exit 1
+          fi
+          podman export freeipa-data-from | kubectl attach -i pod/freeipa-server-populate-pv
+          kubectl wait --for=jsonpath='{.status.phase}'=Succeeded --timeout=30s pod/freeipa-server-populate-pv
+          podman rm freeipa-data-from
+          kubectl delete pod/freeipa-server-populate-pv
+        env:
+          DATA_FROM: ${{ matrix.data-from }}
+        if: matrix.install == 'upgrade'
       - wait-all:
       - name: Run master and replica in K8s
         run: tests/run-in-k8s.sh "localhost/freeipa-server:$OS" "${YQ_PATCH_SCRIPT:-}"
@@ -412,7 +439,7 @@ jobs:
   push-after-success:
     name: Push images to registries
     runs-on: ubuntu-26.04
-    needs: [ master-and-replica, test-k8s, test-plan ]
+    needs: [ master-and-replica, test-in-k8s, test-plan ]
     if: needs.test-plan.outputs.matrix-push != '[]' && github.event_name != 'pull_request' && github.repository == 'freeipa/freeipa-container' && github.ref == 'refs/heads/master'
     strategy:
       fail-fast: false

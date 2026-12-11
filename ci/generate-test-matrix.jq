@@ -23,16 +23,16 @@ elif $ARGS.named["job"] == "push"
 then
 	[ $fresh[].os ] | unique
 else
-.[$ARGS.named.job]
+.["upgrade-to-from"] as $upgrades
+| .[$ARGS.named.job]
 | if . == null then error("Unknown job") end
 | ( .count | if type == "object" then . else null end ) as $group_counts
 | ( $ARGS.named.count // ( .count | if type == "object" then add else . end ) | tonumber ) as $count
 | (.exclude // []) as $exclude
-| .["upgrade-to-from"] as $upgrades
 | ( $ARGS.named.seed // 42 | tonumber ) as $seed
 | [ limit($count + 1; $seed % 2147483646 + 1 | recurse(. * 48271 % 2147483647)) ][1:] as $random
 
-| del(.count, .exclude, .["upgrade-to-from"])
+| del(.count, .exclude)
 | . as $def
 
 | [
