@@ -272,6 +272,7 @@ jobs:
       ARCH: ${{ matrix.arch }}
       VOLUME: ${{ matrix.volume == 'dir' && '/tmp/freeipa-data' || format('freeipa-data-{0}', matrix.volume) }}
     steps:
+      - run: TZ=UTC date '+JOB_START_TIME=%Y%m%d%H%M%S' | tee -a $GITHUB_ENV
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
@@ -337,6 +338,18 @@ jobs:
       - name: Run partial tests
         if: failure() && matrix.install != 'upgrade'
         run: docker="$runtime" tests/run-partial-tests.sh "Dockerfile.$OS"
+      - name: ${{ matrix.install == 'upgrade' && 'Check that upgrade used the original FreeIPA master' || 'Check that install created a fresh FreeIPA master' }}
+        run: |
+          BASEDN=$( $runtime exec freeipa-master cat /etc/ipa/default.conf | tee /dev/stderr | sed -n 's/^basedn *= *//p' )
+          MASTER_CREATED_TIME=$( $runtime exec freeipa-master env LDAPTLS_CACERT=/etc/ipa/ca.crt ldapsearch -LLL -Q -Y GSSAPI -b "cn=masters,cn=ipa,cn=etc,$BASEDN" -s one createTimestamp \
+              | tee /dev/stderr \
+              | sed -n 's/^createTimestamp: *//p' | sort | head -1 )
+          if [ "$INSTALL_OPERATION" == 'upgrade' ] ; then
+              test "$MASTER_CREATED_TIME" '<' "$JOB_START_TIME"
+          else test "$JOB_START_TIME" '<' "$MASTER_CREATED_TIME"
+          fi
+        env:
+          INSTALL_OPERATION: ${{ matrix.install }}
 
   test-in-k8s:
     name: >-
@@ -357,6 +370,7 @@ jobs:
       OS: ${{ matrix.os }}
       ARCH: ${{ matrix.arch }}
     steps:
+      - run: TZ=UTC date '+JOB_START_TIME=%Y%m%d%H%M%S' | tee -a $GITHUB_ENV
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
@@ -435,6 +449,18 @@ jobs:
       - wait-all:
       - name: Run master and replica in K8s
         run: tests/run-in-k8s.sh "localhost/freeipa-server:$OS" "${YQ_PATCH_SCRIPT:-}"
+      - name: ${{ matrix.install == 'upgrade' && 'Check that upgrade used the original FreeIPA master' || 'Check that install created a fresh FreeIPA master' }}
+        run: |
+          BASEDN=$( kubectl exec freeipa-server -- cat /etc/ipa/default.conf | tee /dev/stderr | sed -n 's/^basedn *= *//p' )
+          MASTER_CREATED_TIME=$( kubectl exec freeipa-server -- env LDAPTLS_CACERT=/etc/ipa/ca.crt ldapsearch -LLL -Q -Y GSSAPI -b "cn=masters,cn=ipa,cn=etc,$BASEDN" -s one createTimestamp \
+              | tee /dev/stderr \
+              | sed -n 's/^createTimestamp: *//p' | sort | head -1 )
+          if [ "$INSTALL_OPERATION" == 'upgrade' ] ; then
+              test "$MASTER_CREATED_TIME" '<' "$JOB_START_TIME"
+          else test "$JOB_START_TIME" '<' "$MASTER_CREATED_TIME"
+          fi
+        env:
+          INSTALL_OPERATION: ${{ matrix.install }}
 
   push-after-success:
     name: Push images to registries
