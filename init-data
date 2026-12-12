@@ -30,19 +30,11 @@ if [ "$#" -ge 1 ] ; then
 	fi
 fi
 
-for i in /run/* /tmp/var/tmp/* /tmp/* ; do
-	if [ "$i" == '/run/secrets' ] ; then
-		:
-	elif [ -L "$i" ] || [ -f "$i" ] ; then
-		rm -f "$i"
-	else
-		for j in "$i"/* ; do
-			if [ "$j" != '/tmp/var/tmp' ] ; then
-				rm -rf "$j"
-			fi
-		done
-	fi
-done
+mountpoints=()
+while IFS= read -r p ; do
+	mountpoints+=( ! -path "$p" ! -path "$p/*" )
+done < <( findmnt -lno TARGET | sed -n '/^\/run\/\|^\/tmp\//{ s/[[*?\\]/\\&/g; p }' )
+find /run /tmp -mount -xdev -mindepth 1 "${mountpoints[@]}" \( -type f -o -type l -o -empty \) -delete
 
 /usr/local/bin/populate-volume-from-template /tmp
 
