@@ -35,6 +35,7 @@ while IFS= read -r p ; do
 	mountpoints+=( ! -path "$p" ! -path "$p/*" )
 done < <( findmnt -lno TARGET | sed -n '/^\/run\/\|^\/tmp\//{ s/[[*?\\]/\\&/g; p }' )
 find /run /tmp -mount -xdev -mindepth 1 "${mountpoints[@]}" \( -type f -o -type l -o -empty \) -delete
+systemd-tmpfiles --remove --create --prefix=/run --prefix=/tmp
 
 /usr/local/bin/populate-volume-from-template /tmp
 
