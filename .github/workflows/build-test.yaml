@@ -11,7 +11,6 @@ on:
         type: choice
         options:
           - all
-          - fedora-rawhide
           - fedora-45
           - fedora-44
           - almalinux-10
